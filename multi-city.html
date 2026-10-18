@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Multi-City</title>
+
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Multi-City">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23122B40'/%3E%3Cpath d='M16 5 L21.5 22 L16 18.5 L10.5 22 Z' fill='%23B9790C'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#122B40">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600&display=swap');
+
+  :root{
+    --bg:#E4F1FB;
+    --panel:#FFFFFF;
+    --panel-2:#F4FAFF;
+    --board-line:#C6DFF2;
+    --amber:#B9790C;
+    --amber-dim:#E8C98A;
+    --text:#122B40;
+    --text-dim:#5B7D95;
+    --teal:#0D9C87;
+    --teal-dim:#DAF3EE;
+    --coral:#D14336;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    padding:calc(40px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  }
+  .wrap{max-width:880px;margin:0 auto;}
+
+  header{margin-bottom:28px;}
+  .eyebrow{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;letter-spacing:.14em;
+    color:var(--amber);text-transform:uppercase;
+    margin:0 0 10px;
+  }
+  h1{
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700;font-size:36px;
+    margin:0 0 10px;letter-spacing:-0.01em;
+  }
+  header p{color:var(--text-dim);font-size:15px;max-width:620px;line-height:1.6;margin:0;}
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--board-line);
+    border-radius:10px;
+    padding:16px;
+    margin-bottom:16px;
+  }
+  .api-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  .api-label{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--text-dim);white-space:nowrap;
+  }
+  input[type=password]{
+    flex:1;min-width:200px;
+    background:var(--panel-2);
+    border:1px solid var(--board-line);
+    color:var(--text);
+    font-family:'IBM Plex Mono',monospace;
+    font-size:13px;border-radius:6px;
+    padding:9px 10px;outline:none;
+  }
+  input:focus, select:focus{border-color:var(--amber);}
+  .api-status{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;letter-spacing:.06em;
+    padding:4px 10px;border-radius:20px;
+    border:1px solid var(--board-line);
+    color:var(--text-dim);white-space:nowrap;
+  }
+  .api-status.live{color:var(--teal);border-color:var(--teal-dim);}
+  .note{font-size:12px;color:var(--text-dim);line-height:1.5;margin:10px 0 0;}
+
+  .seg{
+    background:var(--panel);
+    border:1px solid var(--board-line);
+    border-radius:10px;
+    margin-bottom:12px;
+    overflow:hidden;
+  }
+  .seg-head{
+    display:flex;align-items:center;gap:10px;
+    padding:11px 16px;
+    border-bottom:1px solid var(--board-line);
+    background:var(--panel-2);
+  }
+  .seg-num{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;font-weight:600;
+    width:22px;height:22px;border-radius:50%;
+    background:var(--text);color:#fff;
+    display:flex;align-items:center;justify-content:center;
+    flex:none;
+  }
+  .seg-title{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;letter-spacing:.06em;
+    color:var(--text-dim);
+  }
+  .seg-title strong{color:var(--text);}
+  .seg-body{padding:14px 16px;}
+  .seg-grid{display:grid;grid-template-columns:.9fr .9fr 1.2fr 1.3fr;gap:12px;align-items:start;}
+  .field label{
+    display:block;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--text-dim);
+    margin-bottom:5px;
+  }
+  input[type=text], input[type=date], select{
+    width:100%;
+    background:var(--panel-2);
+    border:1px solid var(--board-line);
+    color:var(--text);
+    font-family:'IBM Plex Mono',monospace;
+    font-size:14px;border-radius:6px;
+    padding:9px 10px;outline:none;
+  }
+  input[type=text]{text-transform:uppercase;letter-spacing:.06em;}
+  input[type=text].pref-input{
+    text-transform:none;letter-spacing:0;
+    font-family:'Inter',sans-serif;font-size:13px;
+  }
+  input[type=text].pref-input::placeholder{color:var(--text-dim);}
+  input[type=date]{color-scheme:light;}
+  select{cursor:pointer;}
+  .airport-hint{
+    font-size:11px;color:var(--text-dim);margin-top:4px;
+    min-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .swap-btn{
+    background:none;border:none;color:var(--text-dim);
+    cursor:pointer;font-size:14px;padding:0 2px;line-height:1;
+  }
+  .swap-btn:hover{color:var(--amber);}
+  .from-to{display:flex;align-items:center;gap:6px;}
+
+  .seg-result{
+    border-top:1px dashed var(--board-line);
+    padding:12px 16px;
+    display:none;
+  }
+  .seg-result.show{display:block;}
+  .res-line{
+    display:flex;align-items:center;justify-content:space-between;
+    gap:12px;flex-wrap:wrap;
+  }
+  .res-left{font-size:13px;color:var(--text-dim);line-height:1.6;}
+  .res-left strong{color:var(--text);font-family:'IBM Plex Mono',monospace;}
+  .res-airline{
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700;font-size:15px;color:var(--text);
+  }
+  .pref-line{
+    margin-top:10px;padding-top:10px;
+    border-top:1px dotted var(--board-line);
+    display:flex;align-items:center;justify-content:space-between;
+    gap:12px;flex-wrap:wrap;
+  }
+  .pref-tag{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+    background:var(--teal-dim);color:#0A6B5C;
+    padding:2px 7px;border-radius:10px;margin-right:7px;
+  }
+  .pref-left{font-size:13px;color:var(--text-dim);}
+  .pref-left strong{color:var(--text);font-family:'IBM Plex Mono',monospace;}
+  .pref-price{
+    font-family:'IBM Plex Mono',monospace;
+    font-weight:600;font-size:15px;color:var(--teal);
+  }
+  .pref-none{font-size:12px;color:var(--text-dim);font-style:italic;}
+  .pref-extra{color:var(--coral);font-size:11px;font-family:'IBM Plex Mono',monospace;}
+  .res-price{
+    font-family:'IBM Plex Mono',monospace;
+    font-weight:600;font-size:17px;color:var(--amber);
+  }
+  .res-sub{
+    font-size:11px;color:var(--text-dim);
+    font-family:'IBM Plex Mono',monospace;
+    margin-top:5px;
+  }
+  .res-status{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text-dim);}
+  .res-status.err{color:var(--coral);}
+
+  .controls{
+    display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;
+  }
+  .controls .field{min-width:150px;}
+  .primary-btn{
+    background:var(--text);border:1px solid var(--text);color:#fff;
+    font-family:'IBM Plex Mono',monospace;font-size:12px;
+    letter-spacing:.08em;text-transform:uppercase;
+    border-radius:6px;padding:11px 20px;cursor:pointer;
+  }
+  .primary-btn:hover{opacity:.9;}
+  .primary-btn:disabled{opacity:.45;cursor:default;}
+  .ghost-btn{
+    background:none;border:1px solid var(--board-line);color:var(--text-dim);
+    font-family:'IBM Plex Mono',monospace;font-size:11px;
+    letter-spacing:.06em;text-transform:uppercase;
+    border-radius:6px;padding:9px 14px;cursor:pointer;
+  }
+  .ghost-btn:hover{color:var(--amber);border-color:var(--amber-dim);}
+  .progress{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text-dim);}
+
+  .total{
+    background:var(--text);
+    color:#fff;
+    border-radius:10px;
+    padding:18px 20px;
+    margin-top:4px;
+    display:none;
+  }
+  .total.show{display:block;}
+  .total-label{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+    opacity:.65;margin-bottom:10px;
+  }
+  .total-row{
+    display:flex;align-items:baseline;justify-content:space-between;
+    gap:14px;flex-wrap:wrap;
+  }
+  .total-price{
+    font-family:'IBM Plex Mono',monospace;
+    font-weight:600;font-size:30px;
+    color:#F3C66B;
+  }
+  .total-meta{font-size:13px;opacity:.75;font-family:'IBM Plex Mono',monospace;}
+  .total-split{
+    margin-top:12px;padding-top:12px;
+    border-top:1px solid rgba(255,255,255,.18);
+    font-size:12px;opacity:.75;
+    font-family:'IBM Plex Mono',monospace;
+    line-height:1.7;
+  }
+
+  .legend{font-size:12px;color:var(--text-dim);margin-top:14px;line-height:1.6;}
+
+  @media (max-width:700px){
+    .seg-grid{grid-template-columns:1fr;}
+    h1{font-size:28px;}
+    .total-price{font-size:24px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Multi-city &middot; 3 trajecten</p>
+    <h1>Multi-City</h1>
+    <p>Vul je drie trajecten &eacute;&eacute;n keer in en zoek ze in &eacute;&eacute;n klik op. Alles blijft bewaard, dus de volgende keer druk je alleen nog op zoeken.</p>
+  </header>
+
+  <div class="panel">
+    <div class="api-row">
+      <span class="api-label">Air Scraper API key</span>
+      <input type="password" id="apiKeyInput" placeholder="Plak je X-RapidAPI-Key">
+      <span class="api-status" id="apiStatus">Geen sleutel</span>
+      <button class="ghost-btn" id="clearBtn" type="button">Wis opgeslagen</button>
+    </div>
+    <p class="note">Wordt alleen in deze browser opgeslagen. Gebruik je dezelfde sleutel als in Flight Watch, dan staat hij hier automatisch al ingevuld.</p>
+  </div>
+
+  <div id="segments"></div>
+
+  <div class="panel">
+    <div class="controls">
+      <div class="field">
+        <label>Klasse</label>
+        <select id="cabinSelect">
+          <option value="economy">Economy</option>
+          <option value="business">Business</option>
+        </select>
+      </div>
+      <button class="primary-btn" id="searchBtn">Zoek alle 3 trajecten</button>
+      <span class="progress" id="progress"></span>
+    </div>
+  </div>
+
+  <div class="total" id="total"></div>
+
+  <p class="legend">
+    Per traject wordt het goedkoopste en het snelste tarief getoond; het totaal onderaan telt de drie goedkoopste bij elkaar op. Dit zijn drie losse enkele reizen &mdash; een echt gecombineerd multi-city ticket ligt bij een luchtvaartmaatschappij vaak lager, dus gebruik dit als richtprijs en om het prijsverloop te volgen.
+  </p>
+</div>
+
+<script>
+const API_HOST = "sky-scrapper.p.rapidapi.com";
+const LS_KEY_APIKEY = "flightwatch_apikey";
+const LS_KEY_TRIP = "multicity_trip";
+const LS_KEY_AIRPORTS = "multicity_airports";
+const SEG_COUNT = 3;
+
+const airportCache = {};
+let apiKey = "";
+let running = false;
+
+let segments = [
+  { from:"", to:"", date:"", airline:"", status:"idle", result:null, error:"" },
+  { from:"", to:"", date:"", airline:"", status:"idle", result:null, error:"" },
+  { from:"", to:"", date:"", airline:"", status:"idle", result:null, error:"" }
+];
+let cabin = "business";
+
+let storageAvailable = true;
+try {
+  localStorage.setItem("__multicity_test__","1");
+  localStorage.removeItem("__multicity_test__");
+} catch(e) { storageAvailable = false; }
+
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+function fmtPrice(p){
+  if (p == null || isNaN(p)) return "—";
+  return "€" + Math.round(p).toLocaleString("nl-NL");
+}
+function fmtDuration(mins){
+  if (mins == null || isNaN(mins)) return "—";
+  const h = Math.floor(mins/60);
+  const m = Math.round(mins%60);
+  return h + "u " + String(m).padStart(2,"0") + "m";
+}
+function fmtDateNL(s){
+  if (!s) return "";
+  const p = s.split("-");
+  return p[2] + "-" + p[1] + "-" + p[0];
+}
+
+/* ---------- API ---------- */
+
+async function skyFetch(path, params){
+  const url = new URL("https://" + API_HOST + path);
+  Object.entries(params).forEach(([k,v]) => url.searchParams.set(k, v));
+
+  let res;
+  try {
+    res = await fetch(url, { headers: { "X-RapidAPI-Key": apiKey, "X-RapidAPI-Host": API_HOST } });
+  } catch (networkErr) {
+    console.error("Netwerk/CORS fout:", networkErr, url.toString());
+    throw new Error("Netwerkfout — zie console");
+  }
+
+  if (!res.ok) {
+    let bodyText = "";
+    try { bodyText = await res.text(); } catch(e) {}
+    console.error("Air Scraper fout", res.status, bodyText, url.toString());
+    let hint = "";
+    if (res.status === 401 || res.status === 403) hint = " (sleutel niet geabonneerd?)";
+    if (res.status === 429) hint = " (rate limit — even wachten)";
+    throw new Error("API fout " + res.status + hint);
+  }
+  return res.json();
+}
+
+function saveAirportCache(){
+  if (!storageAvailable) return;
+  try { localStorage.setItem(LS_KEY_AIRPORTS, JSON.stringify(airportCache)); } catch(e) {}
+}
+
+async function resolveAirport(code){
+  const key = (code || "").toUpperCase();
+  if (airportCache[key]) return airportCache[key];
+
+  const params = e => e && e.navigation && e.navigation.relevantFlightParams;
+  let list = [];
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await sleep(1000 * attempt);
+    const json = await skyFetch("/api/v1/flights/searchAirport", { query: key, locale: "en-US" });
+    list = (json && json.data) || [];
+    if (list.length) break;
+  }
+
+  if (!list.length) throw new Error("Geen antwoord voor " + key);
+
+  let entry = list.find(e => {
+    const p = params(e);
+    return p && (p.skyId || "").toUpperCase() === key && e.navigation.entityType === "AIRPORT";
+  });
+  if (!entry) entry = list.find(e => { const p = params(e); return p && (p.skyId || "").toUpperCase() === key; });
+  if (!entry) entry = list.find(e => params(e));
+
+  const p = params(entry);
+  if (!entry || !p || !p.skyId) throw new Error("Luchthaven " + key + " niet gevonden");
+
+  const name = (entry.presentation && entry.presentation.suggestionTitle) || p.localizedName || key;
+  const resolved = { skyId: p.skyId, entityId: p.entityId, name: name };
+  airportCache[key] = resolved;
+  saveAirportCache();
+  return resolved;
+}
+
+function isIncomplete(json){
+  const s = json && json.data && json.data.context && json.data.context.status;
+  return s === "incomplete";
+}
+
+function itineraryDuration(it){
+  const legs = (it && it.legs) || [];
+  let total = 0;
+  for (const leg of legs) {
+    if (leg && typeof leg.durationInMinutes === "number") total += leg.durationInMinutes;
+    else return null;
+  }
+  return legs.length ? total : null;
+}
+
+function legStops(it){
+  const leg = it && it.legs && it.legs[0];
+  return leg && typeof leg.stopCount === "number" ? leg.stopCount : null;
+}
+
+/* Alle maatschappijen van een traject, ontdubbeld. */
+function legAirlines(it){
+  const names = [];
+  const legs = (it && it.legs) || [];
+  legs.forEach(leg => {
+    const carriers = (leg && leg.carriers && leg.carriers.marketing) || [];
+    carriers.forEach(c => {
+      if (c && c.name && names.indexOf(c.name) === -1) names.push(c.name);
+    });
+  });
+  return names.length ? names.join(" / ") : "Onbekende maatschappij";
+}
+
+/* Komt de voorkeursmaatschappij voor op dit traject? Losse woorden, hoofdletterongevoelig. */
+function matchesAirline(it, pref){
+  const needle = (pref || "").trim().toLowerCase();
+  if (!needle) return false;
+  const names = legAirlines(it).toLowerCase();
+  return names.indexOf(needle) !== -1;
+}
+
+async function searchSegment(originCode, destCode, date, cabinClass, prefAirline){
+  const origin = await resolveAirport(originCode);
+  await sleep(300);
+  const destination = await resolveAirport(destCode);
+  await sleep(300);
+
+  const doFetch = () => skyFetch("/api/v1/flights/searchFlights", {
+    originSkyId: origin.skyId,
+    destinationSkyId: destination.skyId,
+    originEntityId: origin.entityId,
+    destinationEntityId: destination.entityId,
+    date: date,
+    adults: "1",
+    cabinClass: cabinClass,
+    currency: "EUR",
+    market: "en-GB",
+    countryCode: "GB"
+  });
+
+  let json = await doFetch();
+  let itineraries = (json && json.data && json.data.itineraries) || [];
+
+  let attempts = 0;
+  while (attempts < 5 && (isIncomplete(json) || !itineraries.length)) {
+    await sleep(1300);
+    json = await doFetch();
+    itineraries = (json && json.data && json.data.itineraries) || [];
+    attempts++;
+  }
+
+  const usable = itineraries.filter(it => it && it.price && typeof it.price.raw === "number");
+  if (!usable.length) throw new Error("Geen " + cabinClass + " gevonden");
+
+  let cheapest = usable[0];
+  for (const it of usable) if (it.price.raw < cheapest.price.raw) cheapest = it;
+
+  let fastest = null, fastestMins = Infinity;
+  for (const it of usable) {
+    const d = itineraryDuration(it);
+    if (d != null && d < fastestMins) { fastestMins = d; fastest = it; }
+  }
+  if (!fastest) { fastest = cheapest; fastestMins = itineraryDuration(cheapest); }
+
+  // Goedkoopste vlucht van de voorkeursmaatschappij, als die is opgegeven.
+  let pref = null;
+  if ((prefAirline || "").trim()) {
+    const matching = usable.filter(it => matchesAirline(it, prefAirline));
+    if (matching.length) {
+      let best = matching[0];
+      for (const it of matching) if (it.price.raw < best.price.raw) best = it;
+      pref = {
+        found: true,
+        price: best.price.raw,
+        duration: itineraryDuration(best),
+        stops: legStops(best),
+        airline: legAirlines(best),
+        extra: Math.round(best.price.raw - cheapest.price.raw)
+      };
+    } else {
+      pref = { found: false };
+    }
+  }
+
+  return {
+    pref: pref,
+    cheapestPrice: cheapest.price.raw,
+    cheapestDuration: itineraryDuration(cheapest),
+    cheapestStops: legStops(cheapest),
+    cheapestAirline: legAirlines(cheapest),
+    fastestPrice: fastest.price.raw,
+    fastestDuration: (fastestMins === Infinity ? null : fastestMins),
+    fastestStops: legStops(fastest),
+    fastestAirline: legAirlines(fastest)
+  };
+}
+
+/* ---------- Rendering ---------- */
+
+function hintText(code){
+  const key = (code || "").toUpperCase();
+  if (key.length !== 3) return "";
+  if (airportCache[key]) return airportCache[key].name;
+  if (!apiKey) return "Vul een API key in om op te zoeken";
+  return "";
+}
+
+function stopsLabel(n){
+  if (n == null) return "";
+  return n === 0 ? "nonstop" : n + " tussenstop" + (n > 1 ? "pen" : "");
+}
+
+function renderSegments(){
+  const host = document.getElementById("segments");
+  host.innerHTML = "";
+
+  segments.forEach((s, i) => {
+    const div = document.createElement("div");
+    div.className = "seg";
+
+    const routeLabel = (s.from && s.to)
+      ? "<strong>" + s.from + " &rarr; " + s.to + "</strong>" + (s.date ? " &middot; " + fmtDateNL(s.date) : "")
+      : "nog niet ingevuld";
+
+    let resultHTML = "";
+    if (s.status === "busy") {
+      resultHTML = '<div class="res-status">Zoeken…</div>';
+    } else if (s.status === "error") {
+      resultHTML = '<div class="res-status err">' + (s.error || "Mislukt") + '</div>';
+    } else if (s.status === "done" && s.result) {
+      const r = s.result;
+      const sameOption = (r.cheapestPrice === r.fastestPrice && r.cheapestDuration === r.fastestDuration);
+      resultHTML =
+        '<div class="res-line">' +
+          '<span class="res-left"><span class="res-airline">' + r.cheapestAirline + '</span><br>' +
+            'Goedkoopst &middot; <strong>' + fmtDuration(r.cheapestDuration) + '</strong> ' + stopsLabel(r.cheapestStops) + '</span>' +
+          '<span class="res-price">' + fmtPrice(r.cheapestPrice) + '</span>' +
+        '</div>' +
+        (sameOption ? '' :
+        '<div class="res-sub">Snelst &middot; ' + r.fastestAirline + ' &middot; ' + fmtDuration(r.fastestDuration) + ' ' + stopsLabel(r.fastestStops) + ' voor ' + fmtPrice(r.fastestPrice) + '</div>');
+
+      if (r.pref) {
+        if (!r.pref.found) {
+          resultHTML += '<div class="pref-line"><span class="pref-none">Geen vlucht gevonden met ' + (s.airline || "") + '</span></div>';
+        } else {
+          const p = r.pref;
+          const extraLabel = p.extra > 0
+            ? '<span class="pref-extra">+' + fmtPrice(p.extra) + ' t.o.v. goedkoopste</span>'
+            : '<span class="pref-extra" style="color:var(--teal)">dit is ook het goedkoopste</span>';
+          resultHTML +=
+            '<div class="pref-line">' +
+              '<span class="pref-left"><span class="pref-tag">voorkeur</span>' +
+                '<strong>' + p.airline + '</strong> &middot; ' + fmtDuration(p.duration) + ' ' + stopsLabel(p.stops) +
+                '<br>' + extraLabel +
+              '</span>' +
+              '<span class="pref-price">' + fmtPrice(p.price) + '</span>' +
+            '</div>';
+        }
+      }
+    }
+
+    div.innerHTML =
+      '<div class="seg-head">' +
+        '<span class="seg-num">' + (i+1) + '</span>' +
+        '<span class="seg-title">' + routeLabel + '</span>' +
+      '</div>' +
+      '<div class="seg-body">' +
+        '<div class="seg-grid">' +
+          '<div class="field">' +
+            '<label>Van</label>' +
+            '<input type="text" maxlength="3" placeholder="AMS" value="' + s.from + '" data-role="from" data-idx="' + i + '">' +
+            '<div class="airport-hint" id="hint-from-' + i + '">' + hintText(s.from) + '</div>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label>Naar</label>' +
+            '<div class="from-to">' +
+              '<input type="text" maxlength="3" placeholder="SEL" value="' + s.to + '" data-role="to" data-idx="' + i + '">' +
+              '<button class="swap-btn" data-role="swap" data-idx="' + i + '" title="Wissel" aria-label="Wissel">&#8646;</button>' +
+            '</div>' +
+            '<div class="airport-hint" id="hint-to-' + i + '">' + hintText(s.to) + '</div>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label>Datum</label>' +
+            '<input type="date" value="' + s.date + '" data-role="date" data-idx="' + i + '">' +
+            '<div class="airport-hint"></div>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label>Voorkeursmaatschappij</label>' +
+            '<input type="text" class="pref-input" maxlength="30" placeholder="bv. KLM (optioneel)" value="' + (s.airline || "").replace(/"/g,"&quot;") + '" data-role="airline" data-idx="' + i + '">' +
+            '<div class="airport-hint"></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="seg-result' + (s.status === "idle" ? '' : ' show') + '">' + resultHTML + '</div>';
+
+    host.appendChild(div);
+  });
+
+  bindSegmentEvents();
+}
+
+function renderTotal(){
+  const el = document.getElementById("total");
+  const allDone = segments.every(s => s.status === "done" && s.result);
+  if (!allDone) { el.classList.remove("show"); el.innerHTML = ""; return; }
+
+  let totalCheap = 0, totalCheapDur = 0;
+  let totalFast = 0, totalFastDur = 0;
+  let durOk = true;
+  segments.forEach(s => {
+    totalCheap += s.result.cheapestPrice;
+    totalFast += s.result.fastestPrice;
+    if (s.result.cheapestDuration == null || s.result.fastestDuration == null) durOk = false;
+    else { totalCheapDur += s.result.cheapestDuration; totalFastDur += s.result.fastestDuration; }
+  });
+
+  const split = segments.map((s, i) =>
+    (i+1) + ". " + s.from + " → " + s.to + " &middot; " + fmtDateNL(s.date) +
+    " &middot; " + s.result.cheapestAirline + " &middot; " + fmtPrice(s.result.cheapestPrice)
+  ).join("<br>");
+
+  // Tweede totaal: alle trajecten met de opgegeven voorkeursmaatschappij.
+  const anyPref = segments.some(s => s.result.pref);
+  const allPrefFound = segments.every(s => !s.result.pref || s.result.pref.found);
+  let prefBlock = "";
+  if (anyPref) {
+    if (!allPrefFound) {
+      prefBlock = '<div class="total-split">Voorkeursmaatschappij niet op elk traject beschikbaar — zie de trajecten hierboven.</div>';
+    } else {
+      let prefTotal = 0;
+      segments.forEach(s => {
+        prefTotal += s.result.pref ? s.result.pref.price : s.result.cheapestPrice;
+      });
+      const diff = Math.round(prefTotal - totalCheap);
+      prefBlock =
+        '<div class="total-split">Met voorkeursmaatschappij: <strong style="color:#F3C66B">' + fmtPrice(prefTotal) + '</strong>' +
+        (diff > 0 ? " &middot; " + fmtPrice(diff) + " duurder" : " &middot; gelijk aan het goedkoopste") +
+        '</div>';
+    }
+  }
+
+  el.classList.add("show");
+  el.innerHTML =
+    '<div class="total-label">Totaal — 3 trajecten, ' + (cabin === "business" ? "business" : "economy") + ' class</div>' +
+    '<div class="total-row">' +
+      '<span class="total-price">' + fmtPrice(totalCheap) + '</span>' +
+      '<span class="total-meta">' + (durOk ? "reistijd " + fmtDuration(totalCheapDur) : "") +
+        (totalFast !== totalCheap && durOk ? " &nbsp;|&nbsp; snelst " + fmtDuration(totalFastDur) + " voor " + fmtPrice(totalFast) : "") +
+      '</span>' +
+    '</div>' +
+    '<div class="total-split">' + split + '</div>' +
+    prefBlock;
+}
+
+function render(){
+  renderSegments();
+  renderTotal();
+}
+
+/* ---------- Zoekactie ---------- */
+
+async function runAll(){
+  if (running) return;
+
+  if (!apiKey) { alert("Vul eerst je Air Scraper API key in."); return; }
+  for (let i = 0; i < SEG_COUNT; i++) {
+    const s = segments[i];
+    if (s.from.length !== 3 || s.to.length !== 3 || !s.date) {
+      alert("Traject " + (i+1) + " is nog niet compleet ingevuld.");
+      return;
+    }
+  }
+
+  running = true;
+  document.getElementById("searchBtn").disabled = true;
+  segments.forEach(s => { s.status = "idle"; s.result = null; s.error = ""; });
+  render();
+
+  const progressEl = document.getElementById("progress");
+
+  // Eerst alle luchthavens rustig opzoeken, daarna pas de vluchten.
+  const codes = [];
+  segments.forEach(s => { codes.push(s.from); codes.push(s.to); });
+  const toResolve = codes.filter((c, i) => codes.indexOf(c) === i && !airportCache[c]);
+  for (let i = 0; i < toResolve.length; i++) {
+    progressEl.textContent = "Luchthavens opzoeken… " + (i+1) + " van " + toResolve.length;
+    try { await resolveAirport(toResolve[i]); }
+    catch (err) { console.warn("Luchthaven " + toResolve[i] + ":", err.message); }
+    await sleep(400);
+  }
+
+  for (let i = 0; i < SEG_COUNT; i++) {
+    const s = segments[i];
+    progressEl.textContent = "Traject " + (i+1) + " van " + SEG_COUNT + "…";
+    s.status = "busy";
+    render();
+    try {
+      s.result = await searchSegment(s.from, s.to, s.date, cabin, s.airline);
+      s.status = "done";
+    } catch (err) {
+      s.status = "error";
+      s.error = err.message || "Mislukt";
+    }
+    render();
+    await sleep(500);
+  }
+
+  progressEl.textContent = "Klaar";
+  document.getElementById("searchBtn").disabled = false;
+  running = false;
+}
+
+/* ---------- Opslag ---------- */
+
+function saveTrip(){
+  if (!storageAvailable) return;
+  try {
+    localStorage.setItem(LS_KEY_TRIP, JSON.stringify({
+      cabin: cabin,
+      segments: segments.map(s => ({ from:s.from, to:s.to, date:s.date, airline:s.airline || "" }))
+    }));
+  } catch(e) {}
+}
+
+function loadSaved(){
+  if (!storageAvailable) return;
+  try {
+    const k = localStorage.getItem(LS_KEY_APIKEY);
+    if (k) {
+      apiKey = k;
+      document.getElementById("apiKeyInput").value = k;
+      const s = document.getElementById("apiStatus");
+      s.textContent = "Live (Air Scraper)";
+      s.classList.add("live");
+    }
+    const ac = JSON.parse(localStorage.getItem(LS_KEY_AIRPORTS) || "{}");
+    Object.keys(ac).forEach(key => { if (ac[key] && ac[key].skyId) airportCache[key] = ac[key]; });
+
+    const t = JSON.parse(localStorage.getItem(LS_KEY_TRIP) || "{}");
+    if (t.cabin) {
+      cabin = t.cabin;
+      document.getElementById("cabinSelect").value = cabin;
+    }
+    if (Array.isArray(t.segments)) {
+      t.segments.slice(0, SEG_COUNT).forEach((seg, i) => {
+        segments[i].from = (seg.from || "").toUpperCase();
+        segments[i].to = (seg.to || "").toUpperCase();
+        segments[i].date = seg.date || "";
+        segments[i].airline = seg.airline || "";
+      });
+    }
+  } catch(e) {}
+}
+
+async function refreshHint(idx, role){
+  const s = segments[idx];
+  const hintEl = document.getElementById("hint-" + role + "-" + idx);
+  if (!hintEl) return;
+  const code = s[role];
+  if (code.length !== 3) { hintEl.textContent = ""; return; }
+  if (airportCache[code]) { hintEl.textContent = airportCache[code].name; return; }
+  if (!apiKey) { hintEl.textContent = "Vul een API key in om op te zoeken"; return; }
+  try {
+    const a = await resolveAirport(code);
+    hintEl.textContent = a.name;
+  } catch(err) {
+    hintEl.textContent = "Onbekende code";
+  }
+}
+
+function refreshAllHints(){
+  segments.forEach((s, i) => {
+    ["from","to"].forEach(role => { if (s[role].length === 3) refreshHint(i, role); });
+  });
+}
+
+function bindSegmentEvents(){
+  document.querySelectorAll('[data-role="from"], [data-role="to"]').forEach(el => {
+    el.addEventListener("input", e => {
+      const idx = Number(e.target.dataset.idx);
+      const role = e.target.dataset.role;
+      e.target.value = e.target.value.toUpperCase().slice(0,3);
+      segments[idx][role] = e.target.value;
+      const hintEl = document.getElementById("hint-" + role + "-" + idx);
+      if (hintEl) hintEl.textContent = airportCache[e.target.value] ? airportCache[e.target.value].name : "";
+      const titleEl = el.closest(".seg").querySelector(".seg-title");
+      const s = segments[idx];
+      titleEl.innerHTML = (s.from && s.to)
+        ? "<strong>" + s.from + " &rarr; " + s.to + "</strong>" + (s.date ? " &middot; " + fmtDateNL(s.date) : "")
+        : "nog niet ingevuld";
+      saveTrip();
+    });
+    el.addEventListener("blur", e => {
+      refreshHint(Number(e.target.dataset.idx), e.target.dataset.role);
+    });
+  });
+
+  document.querySelectorAll('[data-role="date"]').forEach(el => {
+    el.addEventListener("input", e => {
+      const idx = Number(e.target.dataset.idx);
+      segments[idx].date = e.target.value;
+      syncDateBounds();
+      saveTrip();
+      const s = segments[idx];
+      const titleEl = el.closest(".seg").querySelector(".seg-title");
+      titleEl.innerHTML = (s.from && s.to)
+        ? "<strong>" + s.from + " &rarr; " + s.to + "</strong>" + (s.date ? " &middot; " + fmtDateNL(s.date) : "")
+        : "nog niet ingevuld";
+    });
+  });
+
+  document.querySelectorAll('[data-role="airline"]').forEach(el => {
+    el.addEventListener("input", e => {
+      segments[Number(e.target.dataset.idx)].airline = e.target.value;
+      saveTrip();
+    });
+  });
+
+  document.querySelectorAll('[data-role="swap"]').forEach(el => {
+    el.addEventListener("click", e => {
+      const idx = Number(e.currentTarget.dataset.idx);
+      const s = segments[idx];
+      const tmp = s.from; s.from = s.to; s.to = tmp;
+      saveTrip();
+      render();
+    });
+  });
+
+  syncDateBounds();
+}
+
+/* Datum 2 opent in de maand van datum 1, datum 3 in die van datum 2. */
+function syncDateBounds(){
+  const inputs = [0,1,2].map(i => document.querySelector('[data-role="date"][data-idx="' + i + '"]'));
+  if (inputs.some(x => !x)) return;
+  inputs[1].min = segments[0].date || "";
+  inputs[2].min = segments[1].date || segments[0].date || "";
+  [1,2].forEach(i => {
+    const el = inputs[i];
+    if (el.min && el.value && el.value < el.min) {
+      el.value = "";
+      segments[i].date = "";
+    }
+  });
+}
+
+/* ---------- Overige events ---------- */
+
+document.getElementById("cabinSelect").addEventListener("change", e => {
+  cabin = e.target.value;
+  saveTrip();
+  renderTotal();
+});
+
+document.getElementById("apiKeyInput").addEventListener("input", e => {
+  apiKey = e.target.value.trim();
+  const s = document.getElementById("apiStatus");
+  if (apiKey) { s.textContent = "Live (Air Scraper)"; s.classList.add("live"); }
+  else { s.textContent = "Geen sleutel"; s.classList.remove("live"); }
+  if (storageAvailable) { try { localStorage.setItem(LS_KEY_APIKEY, apiKey); } catch(err) {} }
+});
+
+document.getElementById("apiKeyInput").addEventListener("blur", refreshAllHints);
+
+document.getElementById("clearBtn").addEventListener("click", () => {
+  if (storageAvailable) {
+    try {
+      localStorage.removeItem(LS_KEY_APIKEY);
+      localStorage.removeItem(LS_KEY_TRIP);
+      localStorage.removeItem(LS_KEY_AIRPORTS);
+    } catch(e) {}
+  }
+  apiKey = "";
+  document.getElementById("apiKeyInput").value = "";
+  const s = document.getElementById("apiStatus");
+  s.textContent = "Geen sleutel";
+  s.classList.remove("live");
+  cabin = "business";
+  document.getElementById("cabinSelect").value = cabin;
+  segments = [
+    { from:"", to:"", date:"", airline:"", status:"idle", result:null, error:"" },
+    { from:"", to:"", date:"", airline:"", status:"idle", result:null, error:"" },
+    { from:"", to:"", date:"", airline:"", status:"idle", result:null, error:"" }
+  ];
+  Object.keys(airportCache).forEach(k => delete airportCache[k]);
+  document.getElementById("progress").textContent = "";
+  render();
+});
+
+document.getElementById("searchBtn").addEventListener("click", runAll);
+
+loadSaved();
+render();
+refreshAllHints();
+</script>
+</body>
+</html>
