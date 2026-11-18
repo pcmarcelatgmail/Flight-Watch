@@ -74,7 +74,7 @@
   }
   .board-head{
     display:grid;
-    grid-template-columns: 1.8fr 1.8fr 1.3fr 1.3fr 1.3fr 1.6fr 32px;
+    grid-template-columns: 1.8fr 1.8fr 1.4fr 1.4fr 1.7fr 32px;
     gap:8px;
     padding:12px 14px 10px;
     font-family:'IBM Plex Mono',monospace;
@@ -93,7 +93,7 @@
   }
   .row-top{
     display:grid;
-    grid-template-columns: 1.8fr 1.8fr 1.3fr 1.3fr 1.3fr 1.6fr 32px;
+    grid-template-columns: 1.8fr 1.8fr 1.4fr 1.4fr 1.7fr 32px;
     gap:8px;
     align-items:center;
     padding:12px 14px;
@@ -131,23 +131,84 @@
   }
   select.cabin-select:focus{border-color:var(--amber);}
 
-  .time-filter-row{
+  .time-range{
     display:flex;
-    gap:4px;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
   }
-  .time-filter-row select.cabin-select{
+  .time-range-label{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;
+    letter-spacing:.04em;
+    color:var(--text-dim);
+    white-space:nowrap;
+    flex:none;
+  }
+  .time-range-label strong{
+    color:var(--amber);
+    font-weight:600;
+  }
+  .slider-wrap{
+    position:relative;
     flex:1;
-    min-width:0;
+    min-width:170px;
+    height:26px;
   }
-  .time-value-input{
-    flex:1;
-    min-width:0;
-    padding:9px 6px;
+  .slider-track{
+    position:absolute;
+    top:11px;left:0;right:0;height:4px;
+    border-radius:2px;
+    background:var(--board-line);
   }
-  .time-value-input:disabled{
-    opacity:.4;
-    cursor:not-allowed;
+  .slider-fill{
+    position:absolute;
+    top:11px;height:4px;
+    border-radius:2px;
+    background:var(--amber);
   }
+  .slider-wrap input[type=range]{
+    position:absolute;
+    top:0;left:0;
+    width:100%;
+    height:26px;
+    margin:0;
+    -webkit-appearance:none;
+    appearance:none;
+    background:transparent;
+    pointer-events:none;
+    outline:none;
+  }
+  .slider-wrap input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    pointer-events:auto;
+    width:17px;height:17px;
+    border-radius:50%;
+    background:var(--panel);
+    border:2px solid var(--amber);
+    cursor:pointer;
+  }
+  .slider-wrap input[type=range]::-moz-range-thumb{
+    pointer-events:auto;
+    width:15px;height:15px;
+    border-radius:50%;
+    background:var(--panel);
+    border:2px solid var(--amber);
+    cursor:pointer;
+  }
+  .reset-time-btn{
+    background:none;
+    border:none;
+    color:var(--text-dim);
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;
+    letter-spacing:.04em;
+    cursor:pointer;
+    padding:2px 4px;
+    flex:none;
+    text-decoration:underline;
+  }
+  .reset-time-btn:hover{color:var(--amber);}
 
   .cabin-tag{
     font-family:'IBM Plex Mono',monospace;
@@ -160,6 +221,12 @@
 
   .row-options{
     padding:0 14px 12px;
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    gap:10px;
+  }
+  .options-line{
     display:flex;
     align-items:center;
     gap:8px;
@@ -447,12 +514,11 @@
 
   @media (max-width:640px){
     .board-head{display:none;}
-    .row-top{grid-template-columns:1fr 1fr;grid-template-areas:"from to" "date cabin" "time time" "search remove";}
+    .row-top{grid-template-columns:1fr 1fr;grid-template-areas:"from to" "date cabin" "search remove";}
     .field.from{grid-area:from;}
     .field.to{grid-area:to;}
     .field.date{grid-area:date;}
     .field.cabin{grid-area:cabin;}
-    .field.timewindow{grid-area:time;}
     .search-btn{grid-area:search;}
     .remove-btn{grid-area:remove;}
   }
@@ -488,7 +554,6 @@
       <div>To</div>
       <div>Date</div>
       <div>Cabin</div>
-      <div>Time</div>
       <div>Best flight</div>
       <div></div>
     </div>
@@ -566,7 +631,7 @@ function saveFlights(){
   if (!storageAvailable) return;
   try {
     const toSave = flights.map(f => ({
-      from: f.from, to: f.to, date: f.date, cabin: f.cabin, timeMode: f.timeMode, timeValue: f.timeValue, nonstopOnly: !!f.nonstopOnly, note: f.note || "",
+      from: f.from, to: f.to, date: f.date, cabin: f.cabin, timeFrom: f.timeFrom, timeTo: f.timeTo, nonstopOnly: !!f.nonstopOnly, note: f.note || "",
       result: f.result, history: f.history || [],
       status: f.status === "found" ? "found" : "idle"
     }));
@@ -602,7 +667,7 @@ function loadSavedState(){
         flights = parsed.slice(0, MAX_FLIGHTS).map(f => ({
           id: cryptoId(),
           from: f.from || "", to: f.to || "", date: f.date || "",
-          cabin: f.cabin || "economy", timeMode: f.timeMode || "any", timeValue: f.timeValue || "12:00", nonstopOnly: !!f.nonstopOnly, note: f.note || "",
+          cabin: f.cabin || "economy", timeFrom: (typeof f.timeFrom === "number" ? f.timeFrom : 0), timeTo: (typeof f.timeTo === "number" ? f.timeTo : 1440), nonstopOnly: !!f.nonstopOnly, note: f.note || "",
           result: f.result || null, history: f.history || [],
           status: f.result ? "found" : "idle"
         }));
@@ -634,7 +699,7 @@ function updateAirportHintDOM(id, role){
 }
 
 let flights = [
-  { id: cryptoId(), from:"AMS", to:"", date:"", cabin:"economy", timeMode:"any", timeValue:"12:00", nonstopOnly:false, note:"", result:null, status:"idle", history:[] }
+  { id: cryptoId(), from:"AMS", to:"", date:"", cabin:"economy", timeFrom:0, timeTo:1440, nonstopOnly:false, note:"", result:null, status:"idle", history:[] }
 ];
 
 document.getElementById("apiKeyInput").addEventListener("input", e=>{
@@ -690,7 +755,7 @@ document.getElementById("clearSavedBtn").addEventListener("click", ()=>{
   currentMarket = "en-GB";
   currentCountry = "GB";
   document.getElementById("marketSelect").value = "en-GB|GB";
-  flights = [{ id: cryptoId(), from:"", to:"", date:"", cabin:"economy", timeMode:"any", timeValue:"12:00", nonstopOnly:false, note:"", result:null, status:"idle", history:[] }];
+  flights = [{ id: cryptoId(), from:"", to:"", date:"", cabin:"economy", timeFrom:0, timeTo:1440, nonstopOnly:false, note:"", result:null, status:"idle", history:[] }];
   render();
 });
 
@@ -782,24 +847,63 @@ function isIncomplete(json){
   return ctxStatus === "incomplete";
 }
 
-function matchesFilters(itinerary, timeMode, timeValue, nonstopOnly){
+/* ---- Tijdvenster: minuten sinds middernacht, 0 t/m 1440 ---- */
+
+function minToHHMM(m){
+  const v = Math.max(0, Math.min(1440, Math.round(m)));
+  const h = Math.floor(v / 60);
+  const mm = v % 60;
+  return String(h).padStart(2,"0") + ":" + String(mm).padStart(2,"0");
+}
+
+function isAnyTime(f){
+  return (f.timeFrom || 0) <= 0 && (f.timeTo == null ? 1440 : f.timeTo) >= 1440;
+}
+
+function timeRangeLabel(f){
+  if (isAnyTime(f)) return "elk tijdstip";
+  return minToHHMM(f.timeFrom) + " – " + minToHHMM(f.timeTo);
+}
+
+function fillStyle(f){
+  const from = Math.max(0, Math.min(1440, f.timeFrom || 0));
+  const to = Math.max(0, Math.min(1440, f.timeTo == null ? 1440 : f.timeTo));
+  return "left:" + (from / 1440 * 100).toFixed(2) + "%;right:" + (100 - to / 1440 * 100).toFixed(2) + "%;";
+}
+
+/* Werkt label, balk en reset-knop bij zonder de rij opnieuw op te bouwen,
+   zodat slepen soepel blijft. */
+function updateTimeRangeDOM(id){
+  const f = flights.find(x => x.id === id);
+  if (!f) return;
+  const labelEl = document.getElementById("timelabel-" + id);
+  if (labelEl) labelEl.textContent = timeRangeLabel(f);
+  const fillEl = document.getElementById("timefill-" + id);
+  if (fillEl) fillEl.setAttribute("style", fillStyle(f));
+  const resetEl = document.querySelector('[data-role="timereset"][data-id="' + id + '"]');
+  if (resetEl) resetEl.style.visibility = isAnyTime(f) ? "hidden" : "visible";
+}
+
+function matchesFilters(itinerary, timeFrom, timeTo, nonstopOnly){
   const leg = itinerary.legs && itinerary.legs[0];
   if (!leg) return false;
   if (nonstopOnly && leg.stopCount !== 0) return false;
-  if (timeMode && timeMode !== "any" && timeValue) {
+
+  const from = (timeFrom == null) ? 0 : timeFrom;
+  const to = (timeTo == null) ? 1440 : timeTo;
+  const filtering = !(from <= 0 && to >= 1440);
+
+  if (filtering) {
     const dep = leg.departure;
     if (!dep) return false;
     const d = new Date(dep);
     const depMinutes = d.getHours() * 60 + d.getMinutes();
-    const [th, tm] = timeValue.split(":").map(Number);
-    const threshold = th * 60 + (tm || 0);
-    if (timeMode === "before" && depMinutes >= threshold) return false;
-    if (timeMode === "after" && depMinutes < threshold) return false;
+    if (depMinutes < from || depMinutes > to) return false;
   }
   return true;
 }
 
-async function apiSearchFlights(from, to, date, cabin, timeMode, timeValue, nonstopOnly){
+async function apiSearchFlights(from, to, date, cabin, timeFrom, timeTo, nonstopOnly){
   const origin = await resolveAirport(from);
   await sleep(350);
   const destination = await resolveAirport(to);
@@ -818,8 +922,9 @@ async function apiSearchFlights(from, to, date, cabin, timeMode, timeValue, nons
 
   if (!itineraries || !itineraries.length) throw new Error("No " + cabin + " flights found for this route");
 
-  const hasFilters = nonstopOnly || (timeMode && timeMode !== "any");
-  let pool = itineraries.filter(it => matchesFilters(it, timeMode, timeValue, nonstopOnly));
+  const windowed = !((timeFrom || 0) <= 0 && (timeTo == null ? 1440 : timeTo) >= 1440);
+  const hasFilters = nonstopOnly || windowed;
+  let pool = itineraries.filter(it => matchesFilters(it, timeFrom, timeTo, nonstopOnly));
 
   if (hasFilters) {
     attempts = 0;
@@ -827,7 +932,7 @@ async function apiSearchFlights(from, to, date, cabin, timeMode, timeValue, nons
       await sleep(1200);
       json = await fetchSearchFlights(origin, destination, date, cabin);
       itineraries = json && json.data && json.data.itineraries;
-      pool = (itineraries || []).filter(it => matchesFilters(it, timeMode, timeValue, nonstopOnly));
+      pool = (itineraries || []).filter(it => matchesFilters(it, timeFrom, timeTo, nonstopOnly));
       attempts++;
     }
     if (!pool.length) {
@@ -835,12 +940,13 @@ async function apiSearchFlights(from, to, date, cabin, timeMode, timeValue, nons
         const leg = it.legs && it.legs[0];
         return { stopCount: leg && leg.stopCount, departure: leg && leg.departure, price: it.price && it.price.raw };
       });
-      console.warn("Air Scraper: " + summary.length + " itineraries returned for " + from + "\u2192" + to + " (" + cabin + ", market=" + currentMarket + "/" + currentCountry + "), none matched filters (nonstop=" + nonstopOnly + ", timeMode=" + timeMode + " " + timeValue + "). Raw context status: " + (json && json.data && json.data.context && json.data.context.status));
+      const windowLabel = minToHHMM(timeFrom || 0) + "\u2013" + minToHHMM(timeTo == null ? 1440 : timeTo);
+      console.warn("Air Scraper: " + summary.length + " itineraries returned for " + from + "\u2192" + to + " (" + cabin + ", market=" + currentMarket + "/" + currentCountry + "), none matched filters (nonstop=" + nonstopOnly + ", venster=" + windowLabel + "). Raw context status: " + (json && json.data && json.data.context && json.data.context.status));
       console.table(summary);
       console.warn("Copy-paste this line if reporting the issue: " + JSON.stringify(summary));
       const bits = [];
       if (nonstopOnly) bits.push("nonstop");
-      if (timeMode && timeMode !== "any") bits.push("departing " + timeMode + " " + timeValue);
+      if (windowed) bits.push("vertrek tussen " + windowLabel);
       throw new Error("No " + cabin + " flights found (" + bits.join(", ") + ") for this route \u2014 see console for the raw itinerary summary");
     }
   }
@@ -880,30 +986,25 @@ function jitterPrice(prev){
   return next;
 }
 
-function randomFlightDetails(from,to,date,cabin,timeMode,timeValue,nonstopOnly){
+function randomFlightDetails(from,to,date,cabin,timeFrom,timeTo,nonstopOnly){
   const seed = hashStr(from+to+date+"x");
   const airline = AIRLINES[seed % AIRLINES.length];
   const stops = nonstopOnly ? 0 : (seed % 5 === 0 ? 1 : (seed % 11 === 0 ? 2 : 0));
   const durH = 1 + (seed % 9);
   const durM = (seed*7) % 60;
-  let depH, depM;
-  if (timeMode && timeMode !== "any" && timeValue) {
-    const [th, tm] = timeValue.split(":").map(Number);
-    const threshold = th * 60 + (tm || 0);
-    let totalMin;
-    if (timeMode === "before") {
-      const span = Math.max(1, threshold);
-      totalMin = seed % span;
-    } else {
-      const span = Math.max(1, (24 * 60) - threshold - 1);
-      totalMin = threshold + 1 + (seed % span);
-    }
-    depH = Math.floor(totalMin / 60);
-    depM = totalMin % 60;
+
+  const lo = (timeFrom == null) ? 0 : timeFrom;
+  const hi = (timeTo == null) ? 1440 : timeTo;
+  let totalMin;
+  if (lo <= 0 && hi >= 1440) {
+    totalMin = (6 + (seed % 15)) * 60 + ((seed*3) % 60);
   } else {
-    depH = 6 + (seed % 15);
-    depM = (seed*3) % 60;
+    const span = Math.max(1, hi - lo);
+    totalMin = lo + (seed % span);
   }
+  const depH = Math.floor(Math.min(1439, totalMin) / 60);
+  const depM = totalMin % 60;
+
   return { airline, stops, cabin, duration: durH+"h "+String(durM).padStart(2,"0")+"m", depart: String(depH).padStart(2,"0")+":"+String(depM).padStart(2,"0") };
 }
 
@@ -943,28 +1044,29 @@ function render(){
             <option value="business" ${f.cabin==='business' ? 'selected' : ''}>Business</option>
           </select>
         </div>
-        <div class="field timewindow">
-          <label>Time</label>
-          <div class="time-filter-row">
-            <select class="cabin-select" data-role="timemode" data-id="${f.id}">
-              <option value="any" ${f.timeMode==='any' ? 'selected' : ''}>Any time</option>
-              <option value="before" ${f.timeMode==='before' ? 'selected' : ''}>Before</option>
-              <option value="after" ${f.timeMode==='after' ? 'selected' : ''}>After</option>
-            </select>
-            <input type="time" class="cabin-select time-value-input" data-role="timevalue" data-id="${f.id}" value="${f.timeValue || '12:00'}" ${f.timeMode==='any' ? 'disabled' : ''}>
-          </div>
-        </div>
         <button class="search-btn" data-role="search" data-id="${f.id}" ${canSearch ? "" : "disabled"}>
           ${f.status === "searching" ? "Searching\u2026" : (f.result ? "Search again" : "Search")}
         </button>
         <button class="remove-btn" data-role="remove" data-id="${f.id}" title="Remove" aria-label="Remove flight" ${flights.length<=1 ? "disabled style='visibility:hidden'" : ""}>&times;</button>
       </div>
       <div class="row-options">
-        <label class="nonstop-toggle">
-          <input type="checkbox" data-role="nonstop" data-id="${f.id}" ${f.nonstopOnly ? 'checked' : ''}>
-          Nonstop only
-        </label>
-        <input type="text" class="note-input" placeholder="Notitie (bv. richtprijs \u20AC500)" maxlength="80" value="${(f.note || "").replace(/"/g,"&quot;")}" data-role="note" data-id="${f.id}">
+        <div class="options-line">
+          <label class="nonstop-toggle">
+            <input type="checkbox" data-role="nonstop" data-id="${f.id}" ${f.nonstopOnly ? 'checked' : ''}>
+            Nonstop only
+          </label>
+          <input type="text" class="note-input" placeholder="Notitie (bv. richtprijs \u20AC500)" maxlength="80" value="${(f.note || "").replace(/"/g,"&quot;")}" data-role="note" data-id="${f.id}">
+        </div>
+        <div class="time-range">
+          <span class="time-range-label">Vertrek <strong id="timelabel-${f.id}">${timeRangeLabel(f)}</strong></span>
+          <div class="slider-wrap">
+            <div class="slider-track"></div>
+            <div class="slider-fill" id="timefill-${f.id}" style="${fillStyle(f)}"></div>
+            <input type="range" min="0" max="1440" step="15" value="${f.timeFrom}" data-role="timefrom" data-id="${f.id}" aria-label="Vroegste vertrektijd">
+            <input type="range" min="0" max="1440" step="15" value="${f.timeTo}" data-role="timeto" data-id="${f.id}" aria-label="Laatste vertrektijd">
+          </div>
+          <button class="reset-time-btn" data-role="timereset" data-id="${f.id}" ${isAnyTime(f) ? 'style="visibility:hidden"' : ''}>elk tijdstip</button>
+        </div>
       </div>
       <div class="result ${f.status==='idle' ? '' : 'show'} ${f.status==='searching' ? 'pending' : ''}">
         ${resultInner(f)}
@@ -1128,21 +1230,36 @@ function bindEvents(){
       saveFlights();
     });
   });
-  document.querySelectorAll('[data-role="timemode"]').forEach(el=>{
-    el.addEventListener('change', e=>{
-      const id = e.target.dataset.id;
-      const f = flights.find(x=>x.id===id);
-      f.timeMode = e.target.value;
-      const timeInput = document.querySelector(`[data-role="timevalue"][data-id="${id}"]`);
-      if (timeInput) timeInput.disabled = (f.timeMode === "any");
-      saveFlights();
-    });
-  });
-  document.querySelectorAll('[data-role="timevalue"]').forEach(el=>{
+  document.querySelectorAll('[data-role="timefrom"], [data-role="timeto"]').forEach(el=>{
     el.addEventListener('input', e=>{
       const id = e.target.dataset.id;
       const f = flights.find(x=>x.id===id);
-      f.timeValue = e.target.value;
+      if (!f) return;
+      const v = Number(e.target.value);
+
+      if (e.target.dataset.role === "timefrom") {
+        f.timeFrom = Math.min(v, f.timeTo);
+        if (f.timeFrom !== v) e.target.value = f.timeFrom;
+      } else {
+        f.timeTo = Math.max(v, f.timeFrom);
+        if (f.timeTo !== v) e.target.value = f.timeTo;
+      }
+      updateTimeRangeDOM(id);
+      saveFlights();
+    });
+  });
+  document.querySelectorAll('[data-role="timereset"]').forEach(el=>{
+    el.addEventListener('click', e=>{
+      const id = e.currentTarget.dataset.id;
+      const f = flights.find(x=>x.id===id);
+      if (!f) return;
+      f.timeFrom = 0;
+      f.timeTo = 1440;
+      const fromEl = document.querySelector('[data-role="timefrom"][data-id="' + id + '"]');
+      const toEl = document.querySelector('[data-role="timeto"][data-id="' + id + '"]');
+      if (fromEl) fromEl.value = 0;
+      if (toEl) toEl.value = 1440;
+      updateTimeRangeDOM(id);
       saveFlights();
     });
   });
@@ -1212,7 +1329,7 @@ async function runExtraSearchFor(id, days){
 
   if (apiKey) {
     try {
-      const { result, price } = await apiSearchFlights(f.from, f.to, extraDate, f.cabin, f.timeMode, f.timeValue, f.nonstopOnly);
+      const { result, price } = await apiSearchFlights(f.from, f.to, extraDate, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
       f.extras[days] = { status: "found", date: extraDate, result: result, history: [price], errorMsg: "" };
       render();
     } catch (err) {
@@ -1224,7 +1341,7 @@ async function runExtraSearchFor(id, days){
 
   const delay = 700 + Math.random()*700;
   setTimeout(()=>{
-    const details = randomFlightDetails(f.from, f.to, extraDate, f.cabin, f.timeMode, f.timeValue, f.nonstopOnly);
+    const details = randomFlightDetails(f.from, f.to, extraDate, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
     const price = basePrice(f.from, f.to, extraDate, f.cabin);
     f.extras[days] = { status: "found", date: extraDate, result: details, history: [price], errorMsg: "" };
     render();
@@ -1243,7 +1360,7 @@ async function runSearch(id){
 
   if (apiKey) {
     try {
-      const { result, price } = await apiSearchFlights(f.from, f.to, f.date, f.cabin, f.timeMode, f.timeValue, f.nonstopOnly);
+      const { result, price } = await apiSearchFlights(f.from, f.to, f.date, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
       f.result = result;
       f.history = [price];
       f.status = "found";
@@ -1260,7 +1377,7 @@ async function runSearch(id){
 
   const delay = 700 + Math.random()*700;
   setTimeout(()=>{
-    const details = randomFlightDetails(f.from, f.to, f.date, f.cabin, f.timeMode, f.timeValue, f.nonstopOnly);
+    const details = randomFlightDetails(f.from, f.to, f.date, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
     const price = basePrice(f.from, f.to, f.date, f.cabin);
     f.result = details;
     f.history = [price];
@@ -1284,7 +1401,7 @@ async function recheckPrice(id){
     f.status = "searching";
     render();
     try {
-      const { result, price } = await apiSearchFlights(f.from, f.to, f.date, f.cabin, f.timeMode, f.timeValue, f.nonstopOnly);
+      const { result, price } = await apiSearchFlights(f.from, f.to, f.date, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
       f.result = result;
       f.history.push(price);
       if (f.history.length > 8) f.history.shift();
@@ -1311,7 +1428,7 @@ async function recheckPrice(id){
 
 document.getElementById("addRowBtn").addEventListener('click', ()=>{
   if (flights.length >= MAX_FLIGHTS) return;
-  flights.push({ id: cryptoId(), from:"", to:"", date:"", cabin:"economy", timeMode:"any", timeValue:"12:00", nonstopOnly:false, note:"", result:null, status:"idle", history:[] });
+  flights.push({ id: cryptoId(), from:"", to:"", date:"", cabin:"economy", timeFrom:0, timeTo:1440, nonstopOnly:false, note:"", result:null, status:"idle", history:[] });
   render();
 });
 
