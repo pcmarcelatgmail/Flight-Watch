@@ -144,6 +144,7 @@
     color:var(--text-dim);
     white-space:nowrap;
     flex:none;
+    min-width:175px;
   }
   .time-range-label strong{
     color:var(--amber);
@@ -599,6 +600,8 @@
 
 <script>
 const MAX_FLIGHTS = 10;
+const DUR_MAX = 2880;   // 48 uur — betekent "onbeperkt"
+const DUR_MIN = 60;     // 1 uur
 const AIRLINES = ["KLM","Lufthansa","Air France","British Airways","easyJet","Ryanair","Delta","United","Turkish Airlines","Vueling","Transavia","Iberia","SWISS","Finnair","TAP Air Portugal"];
 const API_HOST = "sky-scrapper.p.rapidapi.com";
 const airportCache = {};
@@ -631,7 +634,7 @@ function saveFlights(){
   if (!storageAvailable) return;
   try {
     const toSave = flights.map(f => ({
-      from: f.from, to: f.to, date: f.date, cabin: f.cabin, timeFrom: f.timeFrom, timeTo: f.timeTo, nonstopOnly: !!f.nonstopOnly, note: f.note || "",
+      from: f.from, to: f.to, date: f.date, cabin: f.cabin, timeFrom: f.timeFrom, timeTo: f.timeTo, maxDuration: f.maxDuration, nonstopOnly: !!f.nonstopOnly, note: f.note || "",
       result: f.result, history: f.history || [],
       status: f.status === "found" ? "found" : "idle"
     }));
@@ -667,7 +670,7 @@ function loadSavedState(){
         flights = parsed.slice(0, MAX_FLIGHTS).map(f => ({
           id: cryptoId(),
           from: f.from || "", to: f.to || "", date: f.date || "",
-          cabin: f.cabin || "economy", timeFrom: (typeof f.timeFrom === "number" ? f.timeFrom : 0), timeTo: (typeof f.timeTo === "number" ? f.timeTo : 1440), nonstopOnly: !!f.nonstopOnly, note: f.note || "",
+          cabin: f.cabin || "economy", timeFrom: (typeof f.timeFrom === "number" ? f.timeFrom : 0), timeTo: (typeof f.timeTo === "number" ? f.timeTo : 1440), maxDuration: (typeof f.maxDuration === "number" ? f.maxDuration : DUR_MAX), nonstopOnly: !!f.nonstopOnly, note: f.note || "",
           result: f.result || null, history: f.history || [],
           status: f.result ? "found" : "idle"
         }));
@@ -699,7 +702,7 @@ function updateAirportHintDOM(id, role){
 }
 
 let flights = [
-  { id: cryptoId(), from:"AMS", to:"", date:"", cabin:"economy", timeFrom:0, timeTo:1440, nonstopOnly:false, note:"", result:null, status:"idle", history:[] }
+  { id: cryptoId(), from:"AMS", to:"", date:"", cabin:"economy", timeFrom:0, timeTo:1440, maxDuration:DUR_MAX, nonstopOnly:false, note:"", result:null, status:"idle", history:[] }
 ];
 
 document.getElementById("apiKeyInput").addEventListener("input", e=>{
@@ -755,7 +758,7 @@ document.getElementById("clearSavedBtn").addEventListener("click", ()=>{
   currentMarket = "en-GB";
   currentCountry = "GB";
   document.getElementById("marketSelect").value = "en-GB|GB";
-  flights = [{ id: cryptoId(), from:"", to:"", date:"", cabin:"economy", timeFrom:0, timeTo:1440, nonstopOnly:false, note:"", result:null, status:"idle", history:[] }];
+  flights = [{ id: cryptoId(), from:"", to:"", date:"", cabin:"economy", timeFrom:0, timeTo:1440, maxDuration:DUR_MAX, nonstopOnly:false, note:"", result:null, status:"idle", history:[] }];
   render();
 });
 
@@ -871,6 +874,28 @@ function fillStyle(f){
   return "left:" + (from / 1440 * 100).toFixed(2) + "%;right:" + (100 - to / 1440 * 100).toFixed(2) + "%;";
 }
 
+/* ---- Maximale reisduur: minuten, DUR_MAX betekent onbeperkt ---- */
+
+function minToHuM(m){
+  const v = Math.max(0, Math.round(m));
+  return Math.floor(v / 60) + "u " + String(v % 60).padStart(2,"0") + "m";
+}
+
+function isAnyDuration(f){
+  return (f.maxDuration == null ? DUR_MAX : f.maxDuration) >= DUR_MAX;
+}
+
+function durationLabel(f){
+  if (isAnyDuration(f)) return "onbeperkt";
+  return "max " + minToHuM(f.maxDuration);
+}
+
+function durFillStyle(f){
+  const d = Math.max(DUR_MIN, Math.min(DUR_MAX, f.maxDuration == null ? DUR_MAX : f.maxDuration));
+  const pct = (d - DUR_MIN) / (DUR_MAX - DUR_MIN) * 100;
+  return "left:0%;right:" + (100 - pct).toFixed(2) + "%;";
+}
+
 /* Werkt label, balk en reset-knop bij zonder de rij opnieuw op te bouwen,
    zodat slepen soepel blijft. */
 function updateTimeRangeDOM(id){
@@ -884,7 +909,18 @@ function updateTimeRangeDOM(id){
   if (resetEl) resetEl.style.visibility = isAnyTime(f) ? "hidden" : "visible";
 }
 
-function matchesFilters(itinerary, timeFrom, timeTo, nonstopOnly){
+function updateDurationDOM(id){
+  const f = flights.find(x => x.id === id);
+  if (!f) return;
+  const labelEl = document.getElementById("durlabel-" + id);
+  if (labelEl) labelEl.textContent = durationLabel(f);
+  const fillEl = document.getElementById("durfill-" + id);
+  if (fillEl) fillEl.setAttribute("style", durFillStyle(f));
+  const resetEl = document.querySelector('[data-role="durreset"][data-id="' + id + '"]');
+  if (resetEl) resetEl.style.visibility = isAnyDuration(f) ? "hidden" : "visible";
+}
+
+function matchesFilters(itinerary, timeFrom, timeTo, nonstopOnly, maxDuration){
   const leg = itinerary.legs && itinerary.legs[0];
   if (!leg) return false;
   if (nonstopOnly && leg.stopCount !== 0) return false;
@@ -900,10 +936,16 @@ function matchesFilters(itinerary, timeFrom, timeTo, nonstopOnly){
     const depMinutes = d.getHours() * 60 + d.getMinutes();
     if (depMinutes < from || depMinutes > to) return false;
   }
+
+  const maxDur = (maxDuration == null) ? DUR_MAX : maxDuration;
+  if (maxDur < DUR_MAX) {
+    if (typeof leg.durationInMinutes !== "number") return false;
+    if (leg.durationInMinutes > maxDur) return false;
+  }
   return true;
 }
 
-async function apiSearchFlights(from, to, date, cabin, timeFrom, timeTo, nonstopOnly){
+async function apiSearchFlights(from, to, date, cabin, timeFrom, timeTo, nonstopOnly, maxDuration){
   const origin = await resolveAirport(from);
   await sleep(350);
   const destination = await resolveAirport(to);
@@ -923,8 +965,9 @@ async function apiSearchFlights(from, to, date, cabin, timeFrom, timeTo, nonstop
   if (!itineraries || !itineraries.length) throw new Error("No " + cabin + " flights found for this route");
 
   const windowed = !((timeFrom || 0) <= 0 && (timeTo == null ? 1440 : timeTo) >= 1440);
-  const hasFilters = nonstopOnly || windowed;
-  let pool = itineraries.filter(it => matchesFilters(it, timeFrom, timeTo, nonstopOnly));
+  const capped = (maxDuration == null ? DUR_MAX : maxDuration) < DUR_MAX;
+  const hasFilters = nonstopOnly || windowed || capped;
+  let pool = itineraries.filter(it => matchesFilters(it, timeFrom, timeTo, nonstopOnly, maxDuration));
 
   if (hasFilters) {
     attempts = 0;
@@ -932,21 +975,23 @@ async function apiSearchFlights(from, to, date, cabin, timeFrom, timeTo, nonstop
       await sleep(1200);
       json = await fetchSearchFlights(origin, destination, date, cabin);
       itineraries = json && json.data && json.data.itineraries;
-      pool = (itineraries || []).filter(it => matchesFilters(it, timeFrom, timeTo, nonstopOnly));
+      pool = (itineraries || []).filter(it => matchesFilters(it, timeFrom, timeTo, nonstopOnly, maxDuration));
       attempts++;
     }
     if (!pool.length) {
       const summary = (itineraries || []).map(it => {
         const leg = it.legs && it.legs[0];
-        return { stopCount: leg && leg.stopCount, departure: leg && leg.departure, price: it.price && it.price.raw };
+        return { stopCount: leg && leg.stopCount, departure: leg && leg.departure, durationInMinutes: leg && leg.durationInMinutes, price: it.price && it.price.raw };
       });
       const windowLabel = minToHHMM(timeFrom || 0) + "\u2013" + minToHHMM(timeTo == null ? 1440 : timeTo);
-      console.warn("Air Scraper: " + summary.length + " itineraries returned for " + from + "\u2192" + to + " (" + cabin + ", market=" + currentMarket + "/" + currentCountry + "), none matched filters (nonstop=" + nonstopOnly + ", venster=" + windowLabel + "). Raw context status: " + (json && json.data && json.data.context && json.data.context.status));
+      const durLabel = capped ? minToHuM(maxDuration) : "onbeperkt";
+      console.warn("Air Scraper: " + summary.length + " itineraries returned for " + from + "\u2192" + to + " (" + cabin + ", market=" + currentMarket + "/" + currentCountry + "), none matched filters (nonstop=" + nonstopOnly + ", venster=" + windowLabel + ", max duur=" + durLabel + "). Raw context status: " + (json && json.data && json.data.context && json.data.context.status));
       console.table(summary);
       console.warn("Copy-paste this line if reporting the issue: " + JSON.stringify(summary));
       const bits = [];
       if (nonstopOnly) bits.push("nonstop");
       if (windowed) bits.push("vertrek tussen " + windowLabel);
+      if (capped) bits.push("max " + durLabel);
       throw new Error("No " + cabin + " flights found (" + bits.join(", ") + ") for this route \u2014 see console for the raw itinerary summary");
     }
   }
@@ -986,12 +1031,17 @@ function jitterPrice(prev){
   return next;
 }
 
-function randomFlightDetails(from,to,date,cabin,timeFrom,timeTo,nonstopOnly){
+function randomFlightDetails(from,to,date,cabin,timeFrom,timeTo,nonstopOnly,maxDuration){
   const seed = hashStr(from+to+date+"x");
   const airline = AIRLINES[seed % AIRLINES.length];
   const stops = nonstopOnly ? 0 : (seed % 5 === 0 ? 1 : (seed % 11 === 0 ? 2 : 0));
-  const durH = 1 + (seed % 9);
-  const durM = (seed*7) % 60;
+
+  // Blijf binnen de ingestelde maximumduur, met minimaal een uur speling.
+  const cap = (maxDuration == null) ? DUR_MAX : maxDuration;
+  let totalDur = (1 + (seed % 9)) * 60 + ((seed*7) % 60);
+  if (cap < DUR_MAX && totalDur > cap) totalDur = Math.max(60, cap - (seed % 45));
+  const durH = Math.floor(totalDur / 60);
+  const durM = totalDur % 60;
 
   const lo = (timeFrom == null) ? 0 : timeFrom;
   const hi = (timeTo == null) ? 1440 : timeTo;
@@ -1066,6 +1116,15 @@ function render(){
             <input type="range" min="0" max="1440" step="15" value="${f.timeTo}" data-role="timeto" data-id="${f.id}" aria-label="Laatste vertrektijd">
           </div>
           <button class="reset-time-btn" data-role="timereset" data-id="${f.id}" ${isAnyTime(f) ? 'style="visibility:hidden"' : ''}>elk tijdstip</button>
+        </div>
+        <div class="time-range">
+          <span class="time-range-label">Reisduur <strong id="durlabel-${f.id}">${durationLabel(f)}</strong></span>
+          <div class="slider-wrap">
+            <div class="slider-track"></div>
+            <div class="slider-fill" id="durfill-${f.id}" style="${durFillStyle(f)}"></div>
+            <input type="range" min="${DUR_MIN}" max="${DUR_MAX}" step="30" value="${f.maxDuration == null ? DUR_MAX : f.maxDuration}" data-role="maxdur" data-id="${f.id}" aria-label="Maximale reisduur">
+          </div>
+          <button class="reset-time-btn" data-role="durreset" data-id="${f.id}" ${isAnyDuration(f) ? 'style="visibility:hidden"' : ''}>onbeperkt</button>
         </div>
       </div>
       <div class="result ${f.status==='idle' ? '' : 'show'} ${f.status==='searching' ? 'pending' : ''}">
@@ -1263,6 +1322,28 @@ function bindEvents(){
       saveFlights();
     });
   });
+  document.querySelectorAll('[data-role="maxdur"]').forEach(el=>{
+    el.addEventListener('input', e=>{
+      const id = e.target.dataset.id;
+      const f = flights.find(x=>x.id===id);
+      if (!f) return;
+      f.maxDuration = Number(e.target.value);
+      updateDurationDOM(id);
+      saveFlights();
+    });
+  });
+  document.querySelectorAll('[data-role="durreset"]').forEach(el=>{
+    el.addEventListener('click', e=>{
+      const id = e.currentTarget.dataset.id;
+      const f = flights.find(x=>x.id===id);
+      if (!f) return;
+      f.maxDuration = DUR_MAX;
+      const durEl = document.querySelector('[data-role="maxdur"][data-id="' + id + '"]');
+      if (durEl) durEl.value = DUR_MAX;
+      updateDurationDOM(id);
+      saveFlights();
+    });
+  });
   document.querySelectorAll('[data-role="nonstop"]').forEach(el=>{
     el.addEventListener('change', e=>{
       const id = e.target.dataset.id;
@@ -1329,7 +1410,7 @@ async function runExtraSearchFor(id, days){
 
   if (apiKey) {
     try {
-      const { result, price } = await apiSearchFlights(f.from, f.to, extraDate, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
+      const { result, price } = await apiSearchFlights(f.from, f.to, extraDate, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly, f.maxDuration);
       f.extras[days] = { status: "found", date: extraDate, result: result, history: [price], errorMsg: "" };
       render();
     } catch (err) {
@@ -1341,7 +1422,7 @@ async function runExtraSearchFor(id, days){
 
   const delay = 700 + Math.random()*700;
   setTimeout(()=>{
-    const details = randomFlightDetails(f.from, f.to, extraDate, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
+    const details = randomFlightDetails(f.from, f.to, extraDate, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly, f.maxDuration);
     const price = basePrice(f.from, f.to, extraDate, f.cabin);
     f.extras[days] = { status: "found", date: extraDate, result: details, history: [price], errorMsg: "" };
     render();
@@ -1360,7 +1441,7 @@ async function runSearch(id){
 
   if (apiKey) {
     try {
-      const { result, price } = await apiSearchFlights(f.from, f.to, f.date, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
+      const { result, price } = await apiSearchFlights(f.from, f.to, f.date, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly, f.maxDuration);
       f.result = result;
       f.history = [price];
       f.status = "found";
@@ -1377,7 +1458,7 @@ async function runSearch(id){
 
   const delay = 700 + Math.random()*700;
   setTimeout(()=>{
-    const details = randomFlightDetails(f.from, f.to, f.date, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
+    const details = randomFlightDetails(f.from, f.to, f.date, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly, f.maxDuration);
     const price = basePrice(f.from, f.to, f.date, f.cabin);
     f.result = details;
     f.history = [price];
@@ -1401,7 +1482,7 @@ async function recheckPrice(id){
     f.status = "searching";
     render();
     try {
-      const { result, price } = await apiSearchFlights(f.from, f.to, f.date, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly);
+      const { result, price } = await apiSearchFlights(f.from, f.to, f.date, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly, f.maxDuration);
       f.result = result;
       f.history.push(price);
       if (f.history.length > 8) f.history.shift();
@@ -1428,7 +1509,7 @@ async function recheckPrice(id){
 
 document.getElementById("addRowBtn").addEventListener('click', ()=>{
   if (flights.length >= MAX_FLIGHTS) return;
-  flights.push({ id: cryptoId(), from:"", to:"", date:"", cabin:"economy", timeFrom:0, timeTo:1440, nonstopOnly:false, note:"", result:null, status:"idle", history:[] });
+  flights.push({ id: cryptoId(), from:"", to:"", date:"", cabin:"economy", timeFrom:0, timeTo:1440, maxDuration:DUR_MAX, nonstopOnly:false, note:"", result:null, status:"idle", history:[] });
   render();
 });
 
