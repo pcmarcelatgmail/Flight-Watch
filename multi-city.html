@@ -142,6 +142,7 @@
     font-size:11px;color:var(--text-dim);margin-top:4px;
     min-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
+  .airport-hint.past{color:var(--coral);opacity:.75;}
   .swap-btn{
     background:none;border:none;color:var(--text-dim);
     cursor:pointer;font-size:14px;padding:0 2px;line-height:1;
@@ -340,6 +341,51 @@ function fmtDateNL(s){
   if (!s) return "";
   const p = s.split("-");
   return p[2] + "-" + p[1] + "-" + p[0];
+}
+
+/* Hele dagen tussen vandaag en de datum. Beide op lokale middernacht,
+   zodat zomertijd geen halve dag scheelt. */
+function daysUntil(dateStr){
+  if (!dateStr) return null;
+  const p = (dateStr || "").split("-").map(Number);
+  if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return null;
+  const target = new Date(p[0], p[1] - 1, p[2]);
+  if (isNaN(target)) return null;
+  const n = new Date();
+  const today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  return Math.round((target - today) / 86400000);
+}
+
+function daysUntilText(dateStr){
+  const d = daysUntil(dateStr);
+  if (d == null) return "";
+  if (d === 0) return "vandaag";
+  if (d === 1) return "morgen";
+  if (d === -1) return "gisteren";
+  if (d < 0) return Math.abs(d) + " dagen geleden";
+  return "over " + d + " dagen";
+}
+
+function segTitleHTML(s){
+  return (s.from && s.to)
+    ? "<strong>" + s.from + " &rarr; " + s.to + "</strong>" + (s.date ? " &middot; " + fmtDateNL(s.date) : "")
+    : "nog niet ingevuld";
+}
+
+/* Alle drie bijwerken: syncDateBounds kan datum 2 of 3 leegmaken,
+   en dan moeten ook die kopregels mee. */
+function updateAllSegMeta(){
+  segments.forEach((s, i) => {
+    const el = document.getElementById("dayhint-" + i);
+    if (el) {
+      el.textContent = daysUntilText(s.date);
+      el.classList.toggle("past", daysUntil(s.date) < 0);
+    }
+    const input = document.querySelector('[data-role="date"][data-idx="' + i + '"]');
+    const seg = input && input.closest(".seg");
+    const titleEl = seg && seg.querySelector(".seg-title");
+    if (titleEl) titleEl.innerHTML = segTitleHTML(s);
+  });
 }
 
 /* ---------- API ---------- */
@@ -546,9 +592,7 @@ function renderSegments(){
     const div = document.createElement("div");
     div.className = "seg";
 
-    const routeLabel = (s.from && s.to)
-      ? "<strong>" + s.from + " &rarr; " + s.to + "</strong>" + (s.date ? " &middot; " + fmtDateNL(s.date) : "")
-      : "nog niet ingevuld";
+    const routeLabel = segTitleHTML(s);
 
     let resultHTML = "";
     if (s.status === "busy") {
@@ -610,7 +654,7 @@ function renderSegments(){
           '<div class="field">' +
             '<label>Datum</label>' +
             '<input type="date" value="' + s.date + '" data-role="date" data-idx="' + i + '">' +
-            '<div class="airport-hint"></div>' +
+            '<div class="airport-hint' + (daysUntil(s.date) < 0 ? ' past' : '') + '" id="dayhint-' + i + '">' + daysUntilText(s.date) + '</div>' +
           '</div>' +
           '<div class="field">' +
             '<label>Voorkeursmaatschappij</label>' +
@@ -812,10 +856,7 @@ function bindSegmentEvents(){
       const hintEl = document.getElementById("hint-" + role + "-" + idx);
       if (hintEl) hintEl.textContent = airportCache[e.target.value] ? airportCache[e.target.value].name : "";
       const titleEl = el.closest(".seg").querySelector(".seg-title");
-      const s = segments[idx];
-      titleEl.innerHTML = (s.from && s.to)
-        ? "<strong>" + s.from + " &rarr; " + s.to + "</strong>" + (s.date ? " &middot; " + fmtDateNL(s.date) : "")
-        : "nog niet ingevuld";
+      if (titleEl) titleEl.innerHTML = segTitleHTML(segments[idx]);
       saveTrip();
     });
     el.addEventListener("blur", e => {
@@ -828,12 +869,8 @@ function bindSegmentEvents(){
       const idx = Number(e.target.dataset.idx);
       segments[idx].date = e.target.value;
       syncDateBounds();
+      updateAllSegMeta();
       saveTrip();
-      const s = segments[idx];
-      const titleEl = el.closest(".seg").querySelector(".seg-title");
-      titleEl.innerHTML = (s.from && s.to)
-        ? "<strong>" + s.from + " &rarr; " + s.to + "</strong>" + (s.date ? " &middot; " + fmtDateNL(s.date) : "")
-        : "nog niet ingevuld";
     });
   });
 
@@ -857,19 +894,20 @@ function bindSegmentEvents(){
   syncDateBounds();
 }
 
-/* Datum 2 opent in de maand van datum 1, datum 3 in die van datum 2. */
+/* Datum 2 opent in de maand van datum 1, datum 3 in die van datum 2.
+   Op volgorde afhandelen: wordt datum 2 leeggemaakt, dan moet datum 3
+   tegen datum 1 worden getoetst en niet tegen de zojuist gewiste waarde. */
 function syncDateBounds(){
   const inputs = [0,1,2].map(i => document.querySelector('[data-role="date"][data-idx="' + i + '"]'));
   if (inputs.some(x => !x)) return;
-  inputs[1].min = segments[0].date || "";
-  inputs[2].min = segments[1].date || segments[0].date || "";
-  [1,2].forEach(i => {
-    const el = inputs[i];
-    if (el.min && el.value && el.value < el.min) {
-      el.value = "";
+  for (let i = 1; i <= 2; i++) {
+    const min = segments[i-1].date || (i === 2 ? (segments[0].date || "") : "");
+    inputs[i].min = min;
+    if (min && inputs[i].value && inputs[i].value < min) {
+      inputs[i].value = "";
       segments[i].date = "";
     }
-  });
+  }
 }
 
 /* ---------- Overige events ---------- */

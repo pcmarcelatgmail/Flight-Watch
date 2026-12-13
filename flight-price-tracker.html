@@ -1086,6 +1086,7 @@ function render(){
         <div class="field date">
           <label>Date</label>
           <input type="date" value="${f.date}" data-role="date" data-id="${f.id}">
+          <div class="airport-hint${daysUntil(f.date) < 0 ? ' unknown' : ''}" id="dayhint-${f.id}">${daysUntilText(f.date)}</div>
         </div>
         <div class="field cabin">
           <label>Cabin</label>
@@ -1196,6 +1197,38 @@ function resultInner(f){
 
 const EXTRA_OFFSETS = [14, 42, 91];
 
+/* Hele dagen tussen vandaag en de zoekdatum. Beide op lokale middernacht,
+   zodat zomertijd geen halve dag scheelt. */
+function daysUntil(dateStr){
+  if (!dateStr) return null;
+  const p = (dateStr || "").split("-").map(Number);
+  if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return null;
+  const target = new Date(p[0], p[1] - 1, p[2]);
+  if (isNaN(target)) return null;
+  const n = new Date();
+  const today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  return Math.round((target - today) / 86400000);
+}
+
+function daysUntilText(dateStr){
+  const d = daysUntil(dateStr);
+  if (d == null) return "";
+  if (d === 0) return "vandaag";
+  if (d === 1) return "morgen";
+  if (d === -1) return "gisteren";
+  if (d < 0) return Math.abs(d) + " dagen geleden";
+  return "over " + d + " dagen";
+}
+
+function updateDayHintDOM(id){
+  const f = flights.find(x => x.id === id);
+  if (!f) return;
+  const el = document.getElementById("dayhint-" + id);
+  if (!el) return;
+  el.textContent = daysUntilText(f.date);
+  el.classList.toggle("unknown", daysUntil(f.date) < 0);
+}
+
 function datePlusDays(days){
   const d = new Date();
   d.setDate(d.getDate() + days);
@@ -1278,6 +1311,7 @@ function bindEvents(){
       const f = flights.find(x=>x.id===id);
       f.date = e.target.value;
       updateSearchButtonState(id);
+      updateDayHintDOM(id);
       saveFlights();
     });
   });
