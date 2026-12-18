@@ -1195,7 +1195,9 @@ function resultInner(f){
   `;
 }
 
-const EXTRA_OFFSETS = [14, 42, 91];
+/* Dagen v\u00f3\u00f3r de zoekdatum, chronologisch. Veelvouden van 7, dus
+   dezelfde weekdag als de zoekdatum zelf. */
+const EXTRA_OFFSETS = [-91, -42, -14];
 
 /* Hele dagen tussen vandaag en de zoekdatum. Beide op lokale middernacht,
    zodat zomertijd geen halve dag scheelt. */
@@ -1264,18 +1266,36 @@ function formatNL(dateStr){
   return d + "-" + m + "-" + y;
 }
 
-/* "2 weken later \u00b7 ma 27-04-2027" */
-function extraLabel(days, dateStr){
-  const weeks = days / 7;
-  const wk = Number.isInteger(weeks) ? weeks + (weeks === 1 ? " week" : " weken") : days + " dagen";
+function tomorrowISO(){
+  const n = new Date();
+  return toISODate(new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1));
+}
+
+/* Zoekdatum min N dagen. Ligt dat in het verleden, dan wijken we uit naar
+   morgen: eerder dan dat valt er niets meer te boeken. */
+function extraDateFor(dateStr, days){
+  const raw = datePlusDaysFrom(dateStr, days);
+  if (!raw) return null;
+  const tm = tomorrowISO();
+  return raw < tm ? { date: tm, clamped: true } : { date: raw, clamped: false };
+}
+
+/* "13 weken eerder \u00b7 vr 01-01-2027" */
+function extraLabel(days, dateStr, clamped){
+  const n = Math.abs(days);
+  const weeks = n / 7;
+  const wk = Number.isInteger(weeks) ? weeks + (weeks === 1 ? " week" : " weken") : n + " dagen";
   const wd = weekdayNL(dateStr);
-  return wk + " later \u00b7 " + (wd ? wd + " " : "") + formatNL(dateStr);
+  const when = (wd ? wd + " " : "") + formatNL(dateStr);
+  return clamped
+    ? wk + " eerder is al geweest \u2014 morgen \u00b7 " + when
+    : wk + " eerder \u00b7 " + when;
 }
 
 function extraBlockHTML(f, days){
   const ex = (f.extras && f.extras[days]) || { status: "idle" };
   if (!ex.status || ex.status === "idle") return "";
-  const label = extraLabel(days, ex.date || datePlusDaysFrom(f.date, days));
+  const label = extraLabel(days, ex.date, ex.clamped);
 
   if (ex.status === "searching") {
     return `<div class="extra-check">
@@ -1469,18 +1489,20 @@ async function runExtraSearchFor(id, days){
   if (!canSearch) return;
 
   if (!f.extras) f.extras = {};
-  const extraDate = datePlusDaysFrom(f.date, days);
-  if (!extraDate) return;
-  f.extras[days] = { status: "searching", date: extraDate, result: null, history: [], errorMsg: "" };
+  const info = extraDateFor(f.date, days);
+  if (!info) return;
+  const extraDate = info.date;
+  const clamped = info.clamped;
+  f.extras[days] = { status: "searching", date: extraDate, clamped: clamped, result: null, history: [], errorMsg: "" };
   render();
 
   if (apiKey) {
     try {
       const { result, price } = await apiSearchFlights(f.from, f.to, extraDate, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly, f.maxDuration);
-      f.extras[days] = { status: "found", date: extraDate, result: result, history: [price], errorMsg: "" };
+      f.extras[days] = { status: "found", date: extraDate, clamped: clamped, result: result, history: [price], errorMsg: "" };
       render();
     } catch (err) {
-      f.extras[days] = { status: "error", date: extraDate, result: null, history: [], errorMsg: err.message || "Niets gevonden" };
+      f.extras[days] = { status: "error", date: extraDate, clamped: clamped, result: null, history: [], errorMsg: err.message || "Niets gevonden" };
       render();
     }
     return;
@@ -1490,13 +1512,25 @@ async function runExtraSearchFor(id, days){
   setTimeout(()=>{
     const details = randomFlightDetails(f.from, f.to, extraDate, f.cabin, f.timeFrom, f.timeTo, f.nonstopOnly, f.maxDuration);
     const price = basePrice(f.from, f.to, extraDate, f.cabin);
-    f.extras[days] = { status: "found", date: extraDate, result: details, history: [price], errorMsg: "" };
+    f.extras[days] = { status: "found", date: extraDate, clamped: clamped, result: details, history: [price], errorMsg: "" };
     render();
   }, delay);
 }
 
 function runExtraSearch(id){
-  EXTRA_OFFSETS.forEach(days => runExtraSearchFor(id, days));
+  const f = flights.find(x=>x.id===id);
+  if (!f) return;
+  f.extras = {};
+
+  // Vallen meerdere offsets op dezelfde datum terug (allemaal naar morgen),
+  // dan zoeken we die maar \u00e9\u00e9n keer op.
+  const seen = {};
+  EXTRA_OFFSETS.forEach(days => {
+    const info = extraDateFor(f.date, days);
+    if (!info || seen[info.date]) return;
+    seen[info.date] = true;
+    runExtraSearchFor(id, days);
+  });
 }
 
 async function runSearch(id){
