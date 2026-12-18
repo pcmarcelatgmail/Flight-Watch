@@ -1213,11 +1213,13 @@ function daysUntil(dateStr){
 function daysUntilText(dateStr){
   const d = daysUntil(dateStr);
   if (d == null) return "";
-  if (d === 0) return "vandaag";
-  if (d === 1) return "morgen";
-  if (d === -1) return "gisteren";
-  if (d < 0) return Math.abs(d) + " dagen geleden";
-  return "over " + d + " dagen";
+  const wd = weekdayNL(dateStr);
+  const prefix = wd ? wd + " \u00b7 " : "";
+  if (d === 0) return prefix + "vandaag";
+  if (d === 1) return prefix + "morgen";
+  if (d === -1) return prefix + "gisteren";
+  if (d < 0) return prefix + Math.abs(d) + " dagen geleden";
+  return prefix + "over " + d + " dagen";
 }
 
 function updateDayHintDOM(id){
@@ -1229,10 +1231,31 @@ function updateDayHintDOM(id){
   el.classList.toggle("unknown", daysUntil(f.date) < 0);
 }
 
-function datePlusDays(days){
-  const d = new Date();
+/* Lokale datum naar JJJJ-MM-DD. Niet via toISOString: dat rekent naar UTC
+   en kan er in de Nederlandse zomertijd een dag naast zitten. */
+function toISODate(d){
+  return d.getFullYear() + "-" +
+         String(d.getMonth()+1).padStart(2,"0") + "-" +
+         String(d.getDate()).padStart(2,"0");
+}
+
+/* Dagen optellen bij een gegeven datum. Veelvouden van 7 houden de weekdag. */
+function datePlusDaysFrom(dateStr, days){
+  const p = (dateStr || "").split("-").map(Number);
+  if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return "";
+  const d = new Date(p[0], p[1]-1, p[2]);
+  if (isNaN(d)) return "";
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0,10);
+  return toISODate(d);
+}
+
+const WEEKDAYS_NL = ["zo","ma","di","wo","do","vr","za"];
+
+function weekdayNL(dateStr){
+  const p = (dateStr || "").split("-").map(Number);
+  if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return "";
+  const d = new Date(p[0], p[1]-1, p[2]);
+  return isNaN(d) ? "" : WEEKDAYS_NL[d.getDay()];
 }
 
 function formatNL(dateStr){
@@ -1241,20 +1264,28 @@ function formatNL(dateStr){
   return d + "-" + m + "-" + y;
 }
 
+/* "2 weken later \u00b7 ma 27-04-2027" */
+function extraLabel(days, dateStr){
+  const weeks = days / 7;
+  const wk = Number.isInteger(weeks) ? weeks + (weeks === 1 ? " week" : " weken") : days + " dagen";
+  const wd = weekdayNL(dateStr);
+  return wk + " later \u00b7 " + (wd ? wd + " " : "") + formatNL(dateStr);
+}
+
 function extraBlockHTML(f, days){
   const ex = (f.extras && f.extras[days]) || { status: "idle" };
   if (!ex.status || ex.status === "idle") return "";
-  const dateLabel = formatNL(ex.date || datePlusDays(days));
+  const label = extraLabel(days, ex.date || datePlusDaysFrom(f.date, days));
 
   if (ex.status === "searching") {
     return `<div class="extra-check">
-      <div class="extra-label">Over ${days} dagen (${dateLabel})</div>
+      <div class="extra-label">${label}</div>
       <div class="extra-content"><span class="extra-left">Zoeken\u2026</span></div>
     </div>`;
   }
   if (ex.status === "error") {
     return `<div class="extra-check">
-      <div class="extra-label">Over ${days} dagen (${dateLabel})</div>
+      <div class="extra-label">${label}</div>
       <div class="extra-content"><span class="extra-left">${ex.errorMsg || "Niets gevonden"}</span></div>
     </div>`;
   }
@@ -1262,7 +1293,7 @@ function extraBlockHTML(f, days){
   const er = ex.result;
   const eLast = (ex.history || [])[(ex.history || []).length - 1];
   return `<div class="extra-check">
-    <div class="extra-label">Over ${days} dagen (${dateLabel})</div>
+    <div class="extra-label">${label}</div>
     <div class="extra-content">
       <span class="extra-left">
         <strong>${er.airline}</strong> &middot; vertrek ${er.depart} &middot; ${er.duration} &middot;
@@ -1434,11 +1465,12 @@ function updateSearchButtonState(id){
 async function runExtraSearchFor(id, days){
   const f = flights.find(x=>x.id===id);
   if (!f) return;
-  const canSearch = f.from.trim().length===3 && f.to.trim().length===3;
+  const canSearch = f.from.trim().length===3 && f.to.trim().length===3 && f.date;
   if (!canSearch) return;
 
   if (!f.extras) f.extras = {};
-  const extraDate = datePlusDays(days);
+  const extraDate = datePlusDaysFrom(f.date, days);
+  if (!extraDate) return;
   f.extras[days] = { status: "searching", date: extraDate, result: null, history: [], errorMsg: "" };
   render();
 
